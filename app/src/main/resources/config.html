@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watch Webhooks Config</title>
+<style>
+  :root { color-scheme: dark; --bg: #0f1419; --card: #19222b; --border: #2a3744; --accent: #4fc3f7; --ok: #66bb6a; --err: #ef5350; --text: #e8eef2; --muted: #8fa1b3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 16px; max-width: 720px; margin-inline: auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 16px; font-size: 0.9rem; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
+  input, select, textarea { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #0c1116; color: var(--text); font-size: 0.95rem; }
+  textarea { min-height: 70px; font-family: monospace; font-size: 0.85rem; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 120px; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; font-size: 0.9rem; background: var(--accent); color: #05131a; }
+  button.sec { background: #263340; color: var(--text); }
+  button.danger { background: #3b1e22; color: #ff8a80; }
+  button.sm { padding: 6px 10px; font-size: 0.8rem; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .item:last-child { border-bottom: 0; }
+  .item-info { min-width: 0; flex: 1; }
+  .item-name { font-weight: 600; }
+  .item-url { color: var(--muted); font-size: 0.8rem; word-break: break-all; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1e2a35; border: 1px solid var(--accent); padding: 10px 16px; border-radius: 999px; display: none; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+  <h1>Watch Webhooks</h1>
+  <p class="sub">Configure quick-tap Home Assistant webhooks on your watch.</p>
+
+  <div class="card">
+    <strong id="form-title">Add Webhook</strong>
+    <input type="hidden" id="edit-id">
+    <div class="row">
+      <div>
+        <label>Button Name</label>
+        <input id="name" placeholder="Wake PC">
+      </div>
+      <div>
+        <label>Folder / Group (optional)</label>
+        <input id="group" list="group-list" placeholder="e.g. Lights">
+        <datalist id="group-list"></datalist>
+      </div>
+      <div>
+        <label>Icon</label>
+        <select id="icon">
+          <option value="bolt">⚡ Bolt</option>
+          <option value="power">⏻ Power</option>
+          <option value="pc">💻 PC / Laptop</option>
+          <option value="light">💡 Light</option>
+          <option value="moon">🌙 Night / Bedtime</option>
+          <option value="sun">☀️ Morning / Sun</option>
+          <option value="tv">📺 TV / Media</option>
+          <option value="speaker">🔊 Speaker</option>
+          <option value="fan">❄️ Fan / AC</option>
+          <option value="thermostat">🌡️ Thermostat</option>
+          <option value="lock">🔒 Lock</option>
+          <option value="door">🚪 Door / Garage</option>
+          <option value="home">🏠 Home</option>
+          <option value="play">▶ Play / Scene</option>
+          <option value="coffee">☕ Coffee</option>
+          <option value="bell">🔔 Alert / Bell</option>
+          <option value="up">⬆️ Up Arrow</option>
+          <option value="down">⬇️ Down Arrow</option>
+          <option value="stop">⏹️ Stop</option>
+          <option value="blinds">🪟 Blinds / Shades</option>
+        </select>
+      </div>
+      <div>
+        <label>Color</label>
+        <select id="color">
+          <option value="slate">Slate (Cyan)</option>
+          <option value="blue">Blue</option>
+          <option value="amber">Amber / Gold</option>
+          <option value="green">Green</option>
+          <option value="red">Red</option>
+          <option value="purple">Purple</option>
+          <option value="teal">Teal</option>
+          <option value="pink">Pink</option>
+        </select>
+      </div>
+      <div>
+        <label>Method</label>
+        <select id="method">
+          <option value="POST">POST (HA default)</option>
+          <option value="GET">GET</option>
+        </select>
+      </div>
+    </div>
+
+    <label>Home Assistant Helper (optional: auto-fills URL below)</label>
+    <div class="row">
+      <input id="ha-base" placeholder="http://192.168.1.100:8123">
+      <input id="ha-id" placeholder="webhook_id">
+      <button type="button" class="sec" style="flex:0 0 auto" onclick="fillHaUrl()">Build HA URL</button>
+    </div>
+
+    <label>Webhook URL</label>
+    <input id="url" placeholder="http://192.168.1.100:8123/api/webhook/wake_pc">
+
+    <label>Optional JSON Body (POST only)</label>
+    <textarea id="body" placeholder='{"source":"watch"}'></textarea>
+
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;color:var(--text)">
+      <input type="checkbox" id="allow-insecure" style="width:auto">
+      <span>Allow self-signed HTTPS (ignore TLS cert errors)</span>
+    </label>
+
+    <div class="row" style="margin-top:12px">
+      <button type="button" onclick="saveWebhook()">Save Webhook</button>
+      <button type="button" class="sec" onclick="resetForm()">Clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Configured Webhooks</strong>
+    <div id="list" style="margin-top:8px">Loading...</div>
+  </div>
+
+  <div class="card">
+    <strong>Folder / Group Settings</strong>
+    <div class="row">
+      <div>
+        <label>Folder Name</label>
+        <input id="grp-name" list="group-list" placeholder="e.g. Shades">
+      </div>
+      <div>
+        <label>Folder Icon</label>
+        <select id="grp-icon">
+          <option value="folder">📁 Folder</option>
+          <option value="blinds">🪟 Blinds / Shades</option>
+          <option value="light">💡 Light</option>
+          <option value="pc">💻 PC</option>
+          <option value="power">⏻ Power</option>
+          <option value="home">🏠 Home</option>
+          <option value="tv">📺 TV</option>
+          <option value="sun">☀️ Sun</option>
+          <option value="moon">🌙 Moon</option>
+          <option value="fan">❄️ Fan</option>
+          <option value="bolt">⚡ Bolt</option>
+        </select>
+      </div>
+      <div>
+        <label>Folder Color</label>
+        <select id="grp-color">
+          <option value="slate">Slate (Cyan)</option>
+          <option value="blue">Blue</option>
+          <option value="amber">Amber / Gold</option>
+          <option value="green">Green</option>
+          <option value="red">Red</option>
+          <option value="purple">Purple</option>
+          <option value="teal">Teal</option>
+          <option value="pink">Pink</option>
+        </select>
+      </div>
+      <div>
+        <label>Tile Layout</label>
+        <select id="grp-layout">
+          <option value="honeycomb">Honeycomb (2-3-2)</option>
+          <option value="row">Single Row (up to 3)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" onclick="saveGroup()">Save Folder</button>
+    </div>
+    <div id="grp-list" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <strong>Backup / Restore JSON</strong>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="sec" onclick="exportJson()">Load Current JSON</button>
+      <button type="button" class="sec" onclick="importJson()">Import JSON</button>
+    </div>
+    <textarea id="json-box" style="margin-top:8px" placeholder="Paste exported JSON array here..."></textarea>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+let items = [];
+let groups = [];
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.style.display = 'none', 2800);
+}
+
+function fillHaUrl() {
+  const base = document.getElementById('ha-base').value.trim().replace(/\/+$/, '');
+  const id = document.getElementById('ha-id').value.trim().replace(/^\/+/, '');
+  if (!base || !id) { toast('Enter Base URL and Webhook ID'); return; }
+  localStorage.setItem('ha_base_url', base);
+  document.getElementById('url').value = base + '/api/webhook/' + id;
+}
+
+async function load() {
+  const [wRes, gRes] = await Promise.all([fetch('/api/webhooks'), fetch('/api/groups')]);
+  items = await wRes.json();
+  groups = await gRes.json();
+  render();
+  renderGroups();
+}
+
+function renderGroups() {
+  const el = document.getElementById('grp-list');
+  if (!groups.length) {
+    el.innerHTML = '<p class="sub" style="margin:0">No custom folder overrides yet (folders default to their first item).</p>';
+    return;
+  }
+  el.innerHTML = groups.map(g => `
+    <div class="item">
+      <div class="item-info">
+        <div class="item-name">${esc(g.name)} <span style="color:var(--muted);font-size:0.78rem">[${esc(g.icon)} · ${esc(g.color)} · ${esc(g.layout)}]</span></div>
+      </div>
+      <div class="actions">
+        <button class="sm sec" onclick="editGroup('${esc(g.name)}')">Edit</button>
+        <button class="sm danger" onclick="delGroup('${esc(g.name)}')">Reset</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function saveGroup() {
+  const payload = {
+    name: document.getElementById('grp-name').value.trim(),
+    icon: document.getElementById('grp-icon').value,
+    color: document.getElementById('grp-color').value,
+    layout: document.getElementById('grp-layout').value
+  };
+  const res = await fetch('/api/groups', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || 'Error saving folder'); return; }
+  toast('Saved folder: ' + data.name);
+  await load();
+}
+
+function editGroup(name) {
+  const g = groups.find(x => x.name === name);
+  if (!g) return;
+  document.getElementById('grp-name').value = g.name;
+  document.getElementById('grp-icon').value = g.icon || 'folder';
+  document.getElementById('grp-color').value = g.color || 'slate';
+  document.getElementById('grp-layout').value = g.layout || 'honeycomb';
+}
+
+async function delGroup(name) {
+  await fetch('/api/groups?name=' + encodeURIComponent(name), {method: 'DELETE'});
+  toast('Reset folder: ' + name);
+  await load();
+}
+
+function render() {
+  const groups = [...new Set(items.map(w => (w.group || '').trim()).filter(Boolean))];
+  document.getElementById('group-list').innerHTML = groups.map(g => `<option value="${esc(g)}">`).join('');
+
+  const list = document.getElementById('list');
+  if (!items.length) {
+    list.innerHTML = '<p class="sub">No webhooks yet. Add one above.</p>';
+    return;
+  }
+  list.innerHTML = items.map((w, idx) => `
+    <div class="item">
+      <div class="item-info">
+        <div class="item-name">${esc(w.name)} ${w.group ? `<span style="color:var(--accent);font-size:0.78rem">[${esc(w.group)}]</span>` : ''} <span style="color:var(--muted);font-size:0.78rem">[${esc(w.method)}]${w.allowInsecureTls ? ' [Self-signed TLS]' : ''}</span></div>
+        <div class="item-url">${esc(w.url)}</div>
+      </div>
+      <div class="actions">
+        <button class="sm sec" onclick="testItem('${w.id}')">Test</button>
+        <button class="sm sec" onclick="moveItem('${w.id}', -1)" ${idx===0?'disabled':''}>↑</button>
+        <button class="sm sec" onclick="moveItem('${w.id}', 1)" ${idx===items.length-1?'disabled':''}>↓</button>
+        <button class="sm sec" onclick="editItem('${w.id}')">Edit</button>
+        <button class="sm danger" onclick="delItem('${w.id}')">Del</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function saveWebhook() {
+  const payload = {
+    id: document.getElementById('edit-id').value || undefined,
+    name: document.getElementById('name').value.trim(),
+    group: document.getElementById('group').value.trim(),
+    icon: document.getElementById('icon').value,
+    color: document.getElementById('color').value,
+    method: document.getElementById('method').value,
+    url: document.getElementById('url').value.trim(),
+    body: document.getElementById('body').value,
+    allowInsecureTls: document.getElementById('allow-insecure').checked
+  };
+  const res = await fetch('/api/webhooks', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || 'Error saving'); return; }
+  toast('Saved: ' + data.name);
+  resetForm();
+  await load();
+}
+
+function editItem(id) {
+  const w = items.find(x => x.id === id);
+  if (!w) return;
+  document.getElementById('form-title').textContent = 'Edit Webhook';
+  document.getElementById('edit-id').value = w.id;
+  document.getElementById('name').value = w.name;
+  document.getElementById('group').value = w.group || '';
+  document.getElementById('icon').value = w.icon || 'bolt';
+  document.getElementById('color').value = w.color || 'slate';
+  document.getElementById('method').value = w.method || 'POST';
+  document.getElementById('url').value = w.url;
+  document.getElementById('body').value = w.body || '';
+  document.getElementById('allow-insecure').checked = Boolean(w.allowInsecureTls);
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function resetForm() {
+  document.getElementById('form-title').textContent = 'Add Webhook';
+  document.getElementById('edit-id').value = '';
+  document.getElementById('name').value = '';
+  document.getElementById('group').value = '';
+  document.getElementById('color').value = 'slate';
+  document.getElementById('url').value = '';
+  document.getElementById('body').value = '';
+  document.getElementById('allow-insecure').checked = false;
+}
+
+async function delItem(id) {
+  await fetch('/api/webhooks?id=' + encodeURIComponent(id), {method: 'DELETE'});
+  toast('Deleted');
+  await load();
+}
+
+async function moveItem(id, delta) {
+  await fetch('/api/webhooks/move', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({id, delta})
+  });
+  await load();
+}
+
+async function testItem(id) {
+  toast('Triggering...');
+  const res = await fetch('/api/webhooks/test?id=' + encodeURIComponent(id), {method: 'POST'});
+  const data = await res.json();
+  if (data.ok) toast('OK (' + data.code + ') in ' + data.elapsedMs + 'ms');
+  else toast('Failed: ' + (data.message || data.error));
+}
+
+async function exportJson() {
+  const res = await fetch('/api/webhooks');
+  document.getElementById('json-box').value = await res.text();
+  toast('Exported');
+}
+
+async function importJson() {
+  const raw = document.getElementById('json-box').value;
+  const res = await fetch('/api/webhooks/import', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: raw
+  });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || 'Import failed'); return; }
+  toast('Imported ' + data.imported + ' webhooks');
+  await load();
+}
+
+const savedBase = localStorage.getItem('ha_base_url');
+if (savedBase) document.getElementById('ha-base').value = savedBase;
+load();
+</script>
+</body>
+</html>
