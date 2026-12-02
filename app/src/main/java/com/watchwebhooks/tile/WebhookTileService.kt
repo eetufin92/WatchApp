@@ -54,7 +54,8 @@ class WebhookTileService : TileService() {
                 val targetId = lastId.removePrefix(CLICK_PREFIX)
                 val target = allItems.firstOrNull { it.id == targetId }
                 if (target != null) {
-                    activeGroup = target.group.takeIf { it.isNotBlank() }
+                    // Return to root immediately after triggering an item
+                    activeGroup = null
                     status = when (val result = webhookClient.trigger(target)) {
                         is WebhookResult.Success -> "✓ ${target.name} (${result.elapsedMs}ms)" to COLOR_OK
                         is WebhookResult.Failure -> "✗ ${result.message}" to COLOR_ERR
@@ -63,43 +64,77 @@ class WebhookTileService : TileService() {
             }
         }
 
-        val activeGroupConfig = activeGroup?.let { name ->
-            allGroups.firstOrNull { it.name.equals(name, ignoreCase = true) }
-        }
-        val useSingleRow = activeGroupConfig?.layout == GroupLayout.ROW
-
-        val entries: List<TileEntry> = if (activeGroup == null) {
-            buildRootEntries(allItems, allGroups).take(MAX_BUTTONS)
-        } else {
-            allItems.filter { it.group.equals(activeGroup, ignoreCase = true) }
-                .take(MAX_BUTTONS)
-                .map { TileEntry.Hook(it) }
-        }
-
-        val layout = buildCircularTileLayout(
+        val rootEntries = buildRootEntries(allItems, allGroups).take(MAX_BUTTONS)
+        val rootLayout = buildCircularTileLayout(
             context = applicationContext,
             requestParams = requestParams,
-            entries = entries,
-            activeGroup = activeGroup,
-            useSingleRow = useSingleRow,
+            entries = rootEntries,
+            activeGroup = null,
+            useSingleRow = false,
             status = status
         )
 
-        TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES_VERSION)
-            .setTileTimeline(
-                TimelineBuilders.Timeline.Builder()
-                    .addTimelineEntry(
-                        TimelineBuilders.TimelineEntry.Builder()
-                            .setLayout(
-                                LayoutElementBuilders.Layout.Builder()
-                                    .setRoot(layout)
-                                    .build()
-                            )
+        val timelineBuilder = TimelineBuilders.Timeline.Builder()
+        if (activeGroup != null) {
+            val activeGroupConfig = allGroups.firstOrNull { it.name.equals(activeGroup, ignoreCase = true) }
+            val folderEntries = allItems.filter { it.group.equals(activeGroup, ignoreCase = true) }
+                .take(MAX_BUTTONS)
+                .map { TileEntry.Hook(it) }
+            val folderLayout = buildCircularTileLayout(
+                context = applicationContext,
+                requestParams = requestParams,
+                entries = folderEntries,
+                activeGroup = activeGroup,
+                useSingleRow = activeGroupConfig?.layout == GroupLayout.ROW,
+                status = null
+            )
+            val nowMs = System.currentTimeMillis()
+            val expireMs = nowMs + FOLDER_TIMEOUT_MS
+            timelineBuilder
+                .addTimelineEntry(
+                    TimelineBuilders.TimelineEntry.Builder()
+                        .setValidity(
+                            TimelineBuilders.TimeInterval.Builder()
+                                .setStartMillis(nowMs)
+                                .setEndMillis(expireMs)
+                                .build()
+                        )
+                        .setLayout(
+                            LayoutElementBuilders.Layout.Builder()
+                                .setRoot(folderLayout)
+                                .build()
+                        )
+                        .build()
+                )
+                .addTimelineEntry(
+                    TimelineBuilders.TimelineEntry.Builder()
+                        .setValidity(
+                            TimelineBuilders.TimeInterval.Builder()
+                                .setStartMillis(expireMs)
+                                .build()
+                        )
+                        .setLayout(
+                            LayoutElementBuilders.Layout.Builder()
+                                .setRoot(rootLayout)
+                                .build()
+                        )
+                        .build()
+                )
+        } else {
+            timelineBuilder.addTimelineEntry(
+                TimelineBuilders.TimelineEntry.Builder()
+                    .setLayout(
+                        LayoutElementBuilders.Layout.Builder()
+                            .setRoot(rootLayout)
                             .build()
                     )
                     .build()
             )
+        }
+
+        TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES_VERSION)
+            .setTileTimeline(timelineBuilder.build())
             .build()
     }
 
@@ -153,6 +188,7 @@ class WebhookTileService : TileService() {
 
     companion object {
         private const val MAX_BUTTONS = 7
+        private const val FOLDER_TIMEOUT_MS = 5_000L
         private const val RESOURCES_VERSION = "2"
         private const val CLICK_PREFIX = "hook:"
         private const val GROUP_PREFIX = "group:"

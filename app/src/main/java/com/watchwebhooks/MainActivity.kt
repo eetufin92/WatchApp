@@ -116,6 +116,7 @@ fun WatchWebhooksApp(vm: WebhookViewModel = viewModel()) {
                 onOpenGroup = { groupName ->
                     navController.navigate("group/${Uri.encode(groupName)}")
                 },
+                onNavigateRoot = {},
                 onOpenConfig = { navController.navigate("config") }
             )
         }
@@ -128,6 +129,7 @@ fun WatchWebhooksApp(vm: WebhookViewModel = viewModel()) {
                 vm = vm,
                 activeGroup = groupName,
                 onOpenGroup = {},
+                onNavigateRoot = { navController.popBackStack("home", inclusive = false) },
                 onOpenConfig = { navController.navigate("config") }
             )
         }
@@ -150,12 +152,20 @@ private fun WebhookListScreen(
     vm: WebhookViewModel,
     activeGroup: String?,
     onOpenGroup: (String) -> Unit,
+    onNavigateRoot: () -> Unit,
     onOpenConfig: () -> Unit
 ) {
     val webhooks by vm.webhooks.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val statuses by vm.statuses.collectAsStateWithLifecycle()
     val listState = rememberScalingLazyListState()
+
+    LaunchedEffect(activeGroup, listState.isScrollInProgress) {
+        if (activeGroup != null && !listState.isScrollInProgress) {
+            kotlinx.coroutines.delay(5_000)
+            onNavigateRoot()
+        }
+    }
 
     val entries: List<WatchListEntry> = if (activeGroup == null) {
         val grouped = webhooks.filter { it.group.isNotBlank() }.groupBy { it.group.trim() }
@@ -234,7 +244,12 @@ private fun WebhookListScreen(
                         is WatchListEntry.Hook -> WebhookChip(
                             item = entry.item,
                             status = statuses[entry.item.id] ?: ItemStatus.Idle,
-                            onClick = { vm.trigger(entry.item) }
+                            onClick = {
+                                vm.trigger(entry.item)
+                                if (activeGroup != null) {
+                                    onNavigateRoot()
+                                }
+                            }
                         )
 
                         is WatchListEntry.Folder -> FolderChip(
